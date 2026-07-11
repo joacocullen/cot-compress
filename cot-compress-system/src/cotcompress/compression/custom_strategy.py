@@ -406,7 +406,12 @@ def validate_custom_strategy_fixture(
 
 
 def run_custom_strategy(
-    code: str, cot: str, answer: str, *, timeout: Optional[float] = None
+    code: str,
+    cot: str,
+    answer: str,
+    *,
+    timeout: Optional[float] = None,
+    base_url: Optional[str] = None,
 ) -> CompressionResult:
     effective_timeout = _effective_timeout(code, timeout)
     ctx = multiprocessing.get_context("spawn")
@@ -416,7 +421,8 @@ def run_custom_strategy(
     # falsamente en timeout.
     result_reader, result_writer = ctx.Pipe(duplex=False)
     process = ctx.Process(
-        target=_run_in_subprocess, args=(code, cot, get_self_base_url(), result_writer)
+        target=_run_in_subprocess,
+        args=(code, cot, (base_url or get_self_base_url()).rstrip("/"), result_writer),
     )
     process.start()
     result_writer.close()

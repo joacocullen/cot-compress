@@ -289,13 +289,24 @@ def _make_llm_call(backend) -> Callable[[str], str]:
 
 
 async def _compress_turn(
-    strategy: str, turn: TurnReasoning, backend, *, custom_code: Optional[str] = None
+    strategy: str,
+    turn: TurnReasoning,
+    backend,
+    *,
+    custom_code: Optional[str] = None,
+    self_base_url: Optional[str] = None,
 ) -> CompressionResult:
     """Corre la compresión (síncrona/bloqueante) en un thread aparte para no
     bloquear el event loop de FastAPI. `custom` corre en su propio subproceso
     (ver `run_custom_strategy`), que también bloquea mientras espera."""
     if strategy == "custom":
-        return await asyncio.to_thread(run_custom_strategy, custom_code or "", turn.cot, turn.answer)
+        return await asyncio.to_thread(
+            run_custom_strategy,
+            custom_code or "",
+            turn.cot,
+            turn.answer,
+            base_url=self_base_url,
+        )
     llm_call = _make_llm_call(backend) if strategy in _LLM_STRATEGIES else None
     return await asyncio.to_thread(
         get_strategy(strategy).compress, turn, source=CompressionSource.SELF, llm_call=llm_call
@@ -303,7 +314,12 @@ async def _compress_turn(
 
 
 async def _safe_compress_turn(
-    strategy: str, turn: TurnReasoning, backend, *, custom_code: Optional[str] = None
+    strategy: str,
+    turn: TurnReasoning,
+    backend,
+    *,
+    custom_code: Optional[str] = None,
+    self_base_url: Optional[str] = None,
 ) -> CompressionResult:
     """Comprime sin permitir que una falla secundaria rompa el chat.
 
@@ -313,7 +329,13 @@ async def _safe_compress_turn(
     del backend y estrategias inválidas.
     """
     try:
-        result = await _compress_turn(strategy, turn, backend, custom_code=custom_code)
+        result = await _compress_turn(
+            strategy,
+            turn,
+            backend,
+            custom_code=custom_code,
+            self_base_url=self_base_url,
+        )
     except Exception as exc:
         result = CompressionResult(
             text=turn.cot,
@@ -354,7 +376,7 @@ async def internal_llm_call(
 
 
 @app.post("/api/compress")
-async def compress(request: CompressRequest) -> Dict:
+async def compress(request: CompressRequest, http_request: Request) -> Dict:
     """Comprime el razonamiento de un turno ya generado.
 
     El frontend llama este endpoint apenas termina ``POST /api/chat``. Separar
@@ -365,13 +387,17 @@ async def compress(request: CompressRequest) -> Dict:
     backend = get_backend()
     turn = TurnReasoning(cot=request.thinking, answer=request.content)
     result = await _safe_compress_turn(
-        request.strategy, turn, backend, custom_code=request.custom_code
+        request.strategy,
+        turn,
+        backend,
+        custom_code=request.custom_code,
+        self_base_url=_request_loopback_base_url(http_request),
     )
     return _compression_payload(result)
 
 
 @app.post("/api/chat")
-async def chat(request: ChatRequest) -> StreamingResponse:
+async def chat(request: ChatRequest, http_request: Request) -> StreamingResponse:
     backend = get_backend()
     if isinstance(backend, LlamaCppBackend):
         service = get_research_service()
@@ -442,7 +468,11 @@ async def chat(request: ChatRequest) -> StreamingResponse:
             else:
                 turn = TurnReasoning(cot=msg.thinking or "", answer=msg.content)
                 cres = await _safe_compress_turn(
-                    strategy, turn, backend, custom_code=request.custom_code
+                    strategy,
+                    turn,
+                    backend,
+                    custom_code=request.custom_code,
+                    self_base_url=_request_loopback_base_url(http_request),
                 )
                 line = {
                     "type": "compression",
@@ -519,6 +549,14 @@ async def _backend_is_ready(backend) -> bool:
         return bool(result)
     except Exception:
         return False
+
+
+def _request_loopback_base_url(request: Request) -> str:
+    """Deriva el loopback real sin confiar en el header ``Host`` del cliente."""
+
+    server = request.scope.get("server")
+    port = int(server[1]) if server and len(server) > 1 else 8010
+    return f"http://127.0.0.1:{port}"
 
 
 # En desarrollo Vite sirve la SPA. En un build empaquetado, FastAPI la sirve y

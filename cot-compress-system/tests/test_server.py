@@ -86,6 +86,42 @@ def test_compress_custom_ejecuta_codigo_sobre_el_reasoning():
     assert result["ok"] is True
 
 
+def test_compress_custom_usa_el_puerto_real_del_request(monkeypatch):
+    captured = {}
+
+    def fake_run(code, cot, answer, *, timeout=None, base_url=None):
+        captured.update(
+            code=code,
+            cot=cot,
+            answer=answer,
+            base_url=base_url,
+        )
+        return server_module.CompressionResult(
+            text="蓝色",
+            strategy="custom",
+            source=server_module.CompressionSource.SELF,
+            ok=True,
+        )
+
+    monkeypatch.setattr(server_module, "run_custom_strategy", fake_run)
+    with TestClient(app, base_url="http://127.0.0.1:8123") as port_client:
+        result = port_client.post(
+            "/api/compress",
+            json={
+                "strategy": "custom",
+                "thinking": "Elegí azul.",
+                "content": "Listo.",
+                "custom_code": (
+                    "def compress(reasoning):\n"
+                    "    return llm_call('Traducí a mandarín')\n"
+                ),
+            },
+        ).json()
+
+    assert result["text"] == "蓝色"
+    assert captured["base_url"] == "http://127.0.0.1:8123"
+
+
 def test_compress_falla_degradando_sin_perder_el_razonamiento(monkeypatch):
     async def explode(*args, **kwargs):
         raise RuntimeError("modelo caído")
