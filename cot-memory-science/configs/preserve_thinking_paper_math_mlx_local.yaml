@@ -1,0 +1,23 @@
+# Pilot local MLX para Qwen3.6 Preserve Thinking sobre Paper Math.
+# No se carga el modelo si se corre con --dry-run.
+experiment: preserve_thinking_paper_math_qwen36_27b
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+
+tasks:
+  family: paper_math
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  temperature: 0.0
+  max_tokens: 512
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  n_problems: 20
+  path: data/lost_in_conversation/math_gsm8k_shards.jsonl
+
+output:
+  dir: results/preserve_thinking_paper_math_qwen36_27b

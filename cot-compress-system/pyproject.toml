@@ -8,13 +8,14 @@ dependencies = [
     "uvicorn[standard]>=0.29",
     "litellm>=1.40",          # endpoint OpenAI-compatible unificado
     "pydantic>=2",
-    "httpx>=0.27",            # cliente streaming para el backend Ollama
-    "mlx-lm>=0.19; sys_platform == 'darwin'",  # backend MLX (solo macOS/Apple Silicon)
+    "httpx>=0.27",            # clientes streaming Ollama/llama.cpp
+    "sqlalchemy>=2.0,<3",     # control plane persistente SQLite WAL
 ]
 
 [project.optional-dependencies]
 redis = ["redis>=5"]
-dev = ["pytest>=8"]
+mlx = ["mlx-lm>=0.19; sys_platform == 'darwin'"]  # compatibilidad del demo básico
+dev = ["pytest>=8", "ruff>=0.12"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -22,3 +23,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"cotcompress.research" = ["chat_templates/*.jinja"]

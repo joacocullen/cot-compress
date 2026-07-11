@@ -3,13 +3,15 @@
 import json
 import os
 
+import pytest
+
 os.environ["COTCOMPRESS_BACKEND"] = "fake"
 
 from fastapi.testclient import TestClient
 
 import cotcompress.api.server as server_module
 from cotcompress.api.server import app
-from cotcompress.serving import ChunkType, StreamChunk
+from cotcompress.serving import BackendStreamError, ChunkType, StreamChunk
 
 client = TestClient(app)
 
@@ -240,8 +242,76 @@ def test_chat_streams_ndjson_thinking_y_content():
     assert lines[-1]["type"] == "done"
     assert lines[-1]["thinking"]
     assert lines[-1]["content"]
-    assert any(l["type"] == "thinking" for l in lines[:-1])
-    assert any(l["type"] == "content" for l in lines[:-1])
+    assert any(line["type"] == "thinking" for line in lines[:-1])
+    assert any(line["type"] == "content" for line in lines[:-1])
+
+
+def test_chat_rechaza_antes_del_stream_si_el_backend_no_esta_listo(monkeypatch):
+    stream_started = False
+
+    class UnhealthyBackend:
+        async def health(self):
+            return False
+
+        async def stream_chat(self, messages, *, think=True):
+            nonlocal stream_started
+            stream_started = True
+            yield StreamChunk(type=ChunkType.CONTENT, delta="no debería ejecutarse")
+
+    monkeypatch.setattr(server_module, "get_backend", lambda: UnhealthyBackend())
+    response = client.post(
+        "/api/chat",
+        json={
+            "strategy": "full_cot",
+            "messages": [{"role": "user", "content": "hola"}],
+        },
+    )
+
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "2"
+    assert response.json()["detail"] == {
+        "code": "model_runtime_unavailable",
+        "message": (
+            "llama-server no está disponible. Iniciá el runtime desde Entorno "
+            "antes de enviar."
+        ),
+    }
+    assert stream_started is False
+
+
+@pytest.mark.parametrize("emit_partial", [False, True])
+def test_chat_convierte_corte_del_modelo_en_evento_ndjson_final(monkeypatch, emit_partial):
+    class InterruptedBackend:
+        async def health(self):
+            return True
+
+        async def stream_chat(self, messages, *, think=True):
+            if emit_partial:
+                yield StreamChunk(type=ChunkType.CONTENT, delta="respuesta parcial")
+            raise BackendStreamError("El modelo local se cortó.")
+
+    monkeypatch.setattr(server_module, "get_backend", lambda: InterruptedBackend())
+    with client.stream(
+        "POST",
+        "/api/chat",
+        json={
+            "strategy": "full_cot",
+            "messages": [{"role": "user", "content": "hola"}],
+        },
+    ) as response:
+        lines = [json.loads(line) for line in response.iter_lines() if line]
+
+    assert response.status_code == 200
+    assert lines[-1] == {
+        "type": "error",
+        "code": "model_stream_interrupted",
+        "message": "El modelo local se cortó.",
+        "retryable": True,
+        "partial": emit_partial,
+    }
+    assert not any(line["type"] == "done" for line in lines)
+    if emit_partial:
+        assert lines[0] == {"type": "content", "delta": "respuesta parcial"}
 
 
 def test_chat_comprime_turno_previo_sin_cache():
@@ -260,7 +330,7 @@ def test_chat_comprime_turno_previo_sin_cache():
     with client.stream("POST", "/api/chat", json=body) as response:
         lines = [json.loads(line) for line in response.iter_lines() if line]
 
-    compression_events = [l for l in lines if l["type"] == "compression"]
+    compression_events = [line for line in lines if line["type"] == "compression"]
     assert len(compression_events) == 1
     ev = compression_events[0]
     assert ev["turn_index"] == 0
@@ -286,7 +356,7 @@ def test_chat_no_recalcula_compresion_ya_cacheada():
     with client.stream("POST", "/api/chat", json=body) as response:
         lines = [json.loads(line) for line in response.iter_lines() if line]
 
-    assert not any(l["type"] == "compression" for l in lines)
+    assert not any(line["type"] == "compression" for line in lines)
 
 
 def test_chat_usa_el_backend_activo_como_compresor_para_estrategias_llm():
@@ -310,7 +380,7 @@ def test_chat_usa_el_backend_activo_como_compresor_para_estrategias_llm():
     with client.stream("POST", "/api/chat", json=body) as response:
         lines = [json.loads(line) for line in response.iter_lines() if line]
 
-    compression_events = [l for l in lines if l["type"] == "compression"]
+    compression_events = [line for line in lines if line["type"] == "compression"]
     assert len(compression_events) == 1
     assert compression_events[0]["text"]
     assert compression_events[0]["ok"] is True

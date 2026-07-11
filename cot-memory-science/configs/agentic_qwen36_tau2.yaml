@@ -1,0 +1,29 @@
+experiment: agentic_qwen36_tau2
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+max_turns: 30
+
+tasks:
+  benchmarks: [tau2_bench]
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  system_prompt: |
+    You are a careful customer-service agent in tau2-bench.
+    Think privately if useful. Use tools when policy requires state changes or lookups.
+    Reply with either TOOL: tool_name({...}) or FINAL: concise response.
+  temperature: 0.0
+  max_tokens: 512
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  tau2_bench:
+    n_tasks: 2
+    path: data/tau2_bench/upstream_local
+    domain: mock
+    split: base
+
+output:
+  dir: results/agentic_qwen36_tau2

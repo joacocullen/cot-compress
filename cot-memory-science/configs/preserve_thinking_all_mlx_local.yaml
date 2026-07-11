@@ -1,0 +1,45 @@
+# Pilot local MLX para Qwen3.6 Preserve Thinking sobre los tres benchmarks:
+# paper_math, mtr_bench y ToolSandbox oficial. Usar --benchmarks para elegir subconjuntos.
+experiment: preserve_thinking_all_qwen36_27b
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+max_turns: 30
+
+tasks:
+  families: [paper_math, mtr_bench, tool_sandbox_official]
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  system_prompt: |
+    You are running a multi-turn reasoning or tool-use benchmark.
+    Think privately if useful. Keep visible answers in the exact format requested by the current task.
+    For MTR-Bench use one My Query/My Answer/My Choice/My Guess/My Move/My Operation line.
+    For ToolSandbox use one TOOL/ASK_USER/FINAL action line.
+    Do not use markdown.
+  temperature: 0.0
+  max_tokens: 256
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  paper_math:
+    n_problems: 20
+    path: data/lost_in_conversation/math_gsm8k_shards.jsonl
+  mtr_bench:
+    n_tasks: 10
+    path: data/mtr_bench/upstream_local
+    split: test
+    categories: information_query
+    game_types: all
+  tool_sandbox:
+    n_tasks: 3
+    path: data/tool_sandbox/fixture/scenarios.jsonl
+  tool_sandbox_official:
+    n_tasks: 1
+    path: data/tool_sandbox/upstream_local
+    test_mode: true
+    exclude_external_api: true
+
+output:
+  dir: results/preserve_thinking_all_qwen36_27b

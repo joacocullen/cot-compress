@@ -20,3 +20,6 @@ env/
 .DS_Store
 *.swp
 *~
+
+# Modelos GGUF (Pro): viven en .runtime/, nunca en el repo
+*.gguf

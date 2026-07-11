@@ -1,0 +1,48 @@
+# PT binario (visible_history vs preserve_thinking) sobre MTR-Bench agentico,
+# servido por llama.cpp local (Linux/Mac/Windows). Setup: docs/setup-llamacpp-local.md
+#
+# Presupuestos calibrados empiricamente (corridas 2026-07-02/03, Qwen3.6-35B-A3B):
+#   - max_tokens 4096: con 2048 el 36% de los turnos truncaba el thinking.
+#   - max_turns 40 es techo de seguridad; el limite real es max_context_tokens
+#     (watchdog: corta el episodio con exit_reason=context_budget al agotar el
+#     presupuesto de contexto). Requiere server con -c >= 131072.
+#   - loop_retries: si el <think> rumia (deteccion automatica), se re-tira ese
+#     turno con temperatura 0.6 y luego 0.9. NO usar repeat_penalty/DRY con
+#     Qwen 3.6 (degenera a emojis). En el piloto resolvio 30/35 loops.
+#
+# categories: information_query (conocimiento acumulativo; preserve dio +0.30)
+#             o dynamic_adaptation (entorno cambiante; preserve dio -0.10).
+experiment: preserve_thinking_mtr_llamacpp
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+max_turns: 40
+max_context_tokens: 110000
+loop_retries: 2
+retry_temperatures: [0.6, 0.9]
+
+tasks:
+  family: mtr_bench
+
+model:
+  backend: vllm  # cliente OpenAI-compatible generico; llama-server expone esa API
+  name: qwen3.6-35b-a3b  # etiqueta; llama-server sirve el unico modelo cargado
+  system_prompt: |
+    You are playing an interactive benchmark game.
+    Think privately if useful, but the visible answer must include exactly one action line.
+    Copy the required action format from the task prompt.
+    Valid prefixes include My Query:, My Answer:, My Choice:, My Guess:, My Move:, and My Operation:.
+    Do not use markdown.
+  temperature: 0.0
+  max_tokens: 4096
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  n_tasks: 10
+  path: data/mtr_bench/upstream_local
+  split: test
+  categories: information_query
+  game_types: all
+
+output:
+  dir: results/pt_mtr_llamacpp

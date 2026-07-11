@@ -1,0 +1,15 @@
+export const researchKeys = {
+  all: ['research'] as const,
+  catalog: () => [...researchKeys.all, 'catalog'] as const,
+  readiness: () => [...researchKeys.all, 'readiness'] as const,
+  runtime: () => [...researchKeys.all, 'runtime'] as const,
+  experiments: () => [...researchKeys.all, 'experiments'] as const,
+  experiment: (id: string) => [...researchKeys.experiments(), id] as const,
+  runs: () => [...researchKeys.all, 'runs'] as const,
+  run: (id: string) => [...researchKeys.runs(), id] as const,
+  metrics: (id: string) => [...researchKeys.run(id), 'metrics'] as const,
+  results: (id: string, page: number, pageSize: number) => [...researchKeys.run(id), 'results', page, pageSize] as const,
+  trace: (id: string, cellId: string) => [...researchKeys.run(id), 'trace', cellId] as const,
+  report: (id: string) => [...researchKeys.run(id), 'report'] as const,
+  compare: (runIds: string[]) => [...researchKeys.all, 'compare', [...runIds].sort()] as const,
+}

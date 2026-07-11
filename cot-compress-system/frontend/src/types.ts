@@ -76,6 +76,13 @@ export type StreamEvent =
   | { type: 'thinking' | 'content'; delta?: string }
   | ChatDoneEvent
   | {
+      type: 'error'
+      code?: string
+      message?: string
+      retryable?: boolean
+      partial?: boolean
+    }
+  | {
       type: 'compression'
       turn_index?: number
       strategy?: string

@@ -25,8 +25,8 @@ export function ChatInput({ inputDisabled, sendDisabled, phase, onSend }: ChatIn
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
-      if (sendDisabled) return
       e.preventDefault()
+      if (sendDisabled) return
       submit()
     }
   }

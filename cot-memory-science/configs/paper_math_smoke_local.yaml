@@ -1,0 +1,23 @@
+# Smoke local del workflow paper_math. No carga modelo real.
+experiment: paper_math_smoke_local
+seeds: [0]
+conditions: [full_cot, answer_only, discard]
+compression_source: rule
+
+tasks:
+  family: paper_math
+
+model:
+  backend: fake
+  temperature: 0.0
+  max_tokens: 128
+
+data:
+  n_problems: 2
+  path: data/lost_in_conversation/math_gsm8k_shards.jsonl
+
+metrics:
+  future_utility_k: [1]
+
+analysis:
+  in_regime_levels: [paper_shards]

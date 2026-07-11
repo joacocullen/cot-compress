@@ -1,7 +1,15 @@
-# RUNBOOK — CoT-Compress (demo básica)
+# RUNBOOK — CoT-Compress v2 "Pro"
 
-Guía operativa para levantar el sistema de cero. Todo corre local; no hace
-falta GPU dedicada (un modelo 4B cuantizado corre en CPU/Apple Silicon).
+Guía operativa para levantar el sistema de cero. Todo corre local.
+
+Esta rama tiene dos niveles de uso:
+
+1. **Demo básica** (igual que `main`): chat con memoria de razonamiento
+   comprimida. Secciones 1–7 de este runbook. No hace falta GPU dedicada (un
+   modelo 4B cuantizado corre en CPU/Apple Silicon).
+2. **Consola Pro**: experimentos y benchmarks reproducibles sobre `llama.cpp`
+   con modelos ~16 GB. Sección 8 (arranque rápido) y el runbook completo en
+   [`docs/cot-compress-pro.md`](docs/cot-compress-pro.md).
 
 ## 1. Requisitos
 
@@ -20,7 +28,7 @@ cd cot-compress
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -U pip
-python -m pip install -e "cot-compress-system[dev]"
+python -m pip install -e "cot-compress-system[dev]" -e "cot-memory-science[dev]"
 python -m pytest cot-compress-system/tests/ -q
 ```
 
@@ -119,3 +127,35 @@ Abrir <http://localhost:5173>. Vite proxya `/api` hacia el backend en `:8010`.
   si un modelo local lento lo necesita.
 - **Probar sin ningún modelo.** `COTCOMPRESS_BACKEND=fake` levanta el server
   con respuestas sintéticas: sirve para ver el flujo de la UI y desarrollar.
+
+## 8. Consola Pro (arranque rápido)
+
+Requisitos extra: Python 3.12, `uv`, `llama.cpp` (`llama-server` en el PATH;
+en Mac `brew install llama.cpp`), ~17 GB de disco por modelo GGUF, y Docker
+solo si se corre Terminal-Bench.
+
+```bash
+python3.12 -m venv .venv-pro
+source .venv-pro/bin/activate
+python -m pip install -U pip
+python -m pip install -e "cot-compress-system[dev]" -e "cot-memory-science[dev]"
+
+cd cot-compress-system/frontend
+npm ci
+npm run build
+
+cd ..
+PYTHONPATH=src \
+  COTCOMPRESS_SELF_URL=http://127.0.0.1:8010 \
+  uvicorn cotcompress.api.server:app --host 127.0.0.1 --port 8010
+```
+
+FastAPI sirve el build de React: abrir <http://127.0.0.1:8010/setup> para
+descargar/verificar el modelo, preparar los benchmarks e iniciar el runtime, y
+<http://127.0.0.1:8010/experiments> para construir y lanzar una corrida (hay
+un modo fake de diagnóstico que no necesita modelo).
+
+El detalle completo — perfiles de modelo fijados por SHA-256, chat templates,
+preparación de cada benchmark, flujo `/experiments → /runs → /compare`,
+persistencia y troubleshooting — está en
+[`docs/cot-compress-pro.md`](docs/cot-compress-pro.md).

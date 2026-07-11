@@ -1,0 +1,37 @@
+# Piloto v2 sobre llama.cpp local: familia sharded_reasoning (dependencia
+# graduada con etiquetas [Rj]) + manipulation check. Setup: docs/setup-llamacpp-local.md
+#
+# Datos: GSM8K local via env GSM8K_DIR (ver doc; el fallback al fixture de 3
+# problemas ahora falla fuerte salvo GSM8K_ALLOW_FIXTURE=1 o --dry-run).
+# Resultado de referencia (2026-07-03, Qwen3.6-35B-A3B Q3, n=6): discard colapsa
+# a 0.00 y answer_only empata a full_cot con ~1/3 de los tokens.
+experiment: pilot_v2_llamacpp
+seeds: [0]
+
+conditions: [full_cot, structured, summary, caveman, answer_only, discard]
+
+compression_source: self
+
+tasks:
+  family: sharded_reasoning
+  dependency_levels: [high]
+  manipulation_check: report
+  manipulation_n_problems: 6
+
+model:
+  backend: vllm
+  name: qwen3.6-35b-a3b
+  temperature: 0.6
+  max_tokens: 4096
+
+metrics:
+  future_utility_k: [1]
+  report_ci: true
+  pareto: true
+
+data:
+  n_problems: 6
+  gsm8k_split: test
+
+analysis:
+  in_regime_levels: [high]

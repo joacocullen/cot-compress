@@ -11,10 +11,10 @@ from __future__ import annotations
 import threading
 from typing import Dict, Optional
 
-from .base import ChatBackend, ChunkType, StreamChunk
+from .base import BackendStreamError, ChatBackend, ChunkType, StreamChunk
 from .config import get_backend_name
 
-__all__ = ["ChatBackend", "ChunkType", "StreamChunk", "get_backend"]
+__all__ = ["BackendStreamError", "ChatBackend", "ChunkType", "StreamChunk", "get_backend"]
 
 _INSTANCES: Dict[str, ChatBackend] = {}
 _INSTANCES_LOCK = threading.Lock()
@@ -41,6 +41,10 @@ def _build_backend(name: str) -> ChatBackend:
         from .mlx_backend import MLXBackend
 
         return MLXBackend()
+    if name in {"llama", "llamacpp", "llama.cpp"}:
+        from .llamacpp_backend import LlamaCppBackend
+
+        return LlamaCppBackend()
     raise ValueError(
-        f"Backend de serving desconocido: {name!r}. Opciones: fake, ollama, mlx"
+        f"Backend de serving desconocido: {name!r}. Opciones: fake, ollama, mlx, llamacpp"
     )

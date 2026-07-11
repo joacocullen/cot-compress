@@ -1,0 +1,27 @@
+# StructFlowBench (exploratorio, H3): tipos de dependencia inter-turno.
+# Grading por JUEZ LLM (Gemma-4-31B servido en c4); ver slurm/serve_judge_c4.sbatch.
+# Este corte se corre con un driver dedicado (no run_primary): el harness arma las
+# tareas con load_structflow() y pasa make_judge_grader(judge_call) como RunConfig.grader.
+
+experiment: structflow
+seeds: [0, 1]
+conditions: [full_cot, structured, summary, caveman, answer_only, discard]
+compression_source: self
+
+model:
+  name: deepseek-ai/DeepSeek-R1-Distill-Qwen-7B
+  backend: vllm
+  temperature: 0.6
+  max_tokens: 4096
+
+judge:
+  name: google/gemma-4-31B-it
+  base_url: http://localhost:8001/v1     # segundo servidor (juez) en c4
+
+data:
+  n_examples: 100
+  path: /share/data3/jcullen/hf_cache/datasets   # StructFlowBench pre-cacheado
+
+metrics:
+  future_utility_k: [1]
+  report_ci: true

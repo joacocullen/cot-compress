@@ -3,12 +3,37 @@
 Parte de producto/prototipo del TP: un proxy OpenAI-compatible que guarda memoria
 de razonamiento comprimida entre turnos.
 
-La parte cientifica del TP (que vive en el repo de investigacion) mide que
-estrategia conviene. Este paquete es donde esa estrategia se vuelve producto:
-extraer CoT, comprimirlo, guardarlo por conversacion y reinyectarlo en requests
-siguientes.
+La parte cientifica (`../cot-memory-science`) mide que estrategia conviene. Este
+paquete es donde esa estrategia se vuelve producto: extraer CoT, comprimirlo,
+guardarlo por conversacion y reinyectarlo en requests siguientes.
 
 ## Estado
+
+### Pro · framework local de research (`feat/ingenieril-v2`)
+
+La segunda versión incorpora una SPA multipágina y un control plane persistente
+para construir experimentos, correr benchmarks en workers aislados, monitorear
+SSE, comparar resultados compatibles y exportar reportes reproducibles. Usa
+`llama.cpp` como backend Pro y ofrece perfiles reproducibles para
+Qwen3.6-35B-A3B UD-Q3_K_XL y Qwen3.5-27B dense Q4_K_M. El Playground básico
+sigue disponible en `/playground`.
+
+El build de frontend se puede servir desde el mismo FastAPI:
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+PYTHONPATH=src uvicorn cotcompress.api.server:app --host 127.0.0.1 --port 8010
+```
+
+Abrir `http://127.0.0.1:8010/setup` para preparar modelo, servidor y workers, o
+`http://127.0.0.1:8010/experiments` para lanzar una corrida fake de diagnóstico.
+El runbook completo está en
+[`../docs/cot-compress-pro.md`](../docs/cot-compress-pro.md).
+
+### Demo básica
 
 La parte ingenieril se construye por milestones (ver `ROADMAP.md`):
 
@@ -77,7 +102,7 @@ elige el modelo local segun `COTCOMPRESS_BACKEND`.
 ### Opcion A — MLX (Mac / Apple Silicon)
 
 ```bash
-python -m pip install -e ".[dev]"   # incluye mlx-lm en macOS
+python -m pip install -e ".[dev,mlx]"   # el extra mlx instala mlx-lm en macOS
 # opcional: otro modelo/tamaño vía COTCOMPRESS_MLX_MODEL (default mlx-community/Qwen3.5-4B-4bit)
 uvicorn cotcompress.api.server:app --port 8010
 ```
@@ -132,4 +157,5 @@ siguiente, pero el boton y Enter no envian hasta que termine el postproceso.
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): decisiones de arquitectura del proxy.
 - [`ROADMAP.md`](ROADMAP.md): fases pendientes del producto.
-- [`../RUNBOOK.md`](../RUNBOOK.md): guia operativa paso a paso para levantar todo.
+- [`../docs/cot-compress-pro.md`](../docs/cot-compress-pro.md): runbook completo de la consola Pro.
+- [`../RUNBOOK.md`](../RUNBOOK.md): guia operativa paso a paso.

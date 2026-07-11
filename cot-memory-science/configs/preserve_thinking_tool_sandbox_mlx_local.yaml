@@ -1,0 +1,30 @@
+# Pilot local MLX para Qwen3.6 Preserve Thinking sobre el benchmark
+# local ToolSandbox-inspired. No se carga el modelo si se corre con --dry-run.
+experiment: preserve_thinking_tool_sandbox_qwen36_27b
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+max_turns: 8
+
+tasks:
+  family: tool_sandbox
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  system_prompt: |
+    You are using a deterministic phone-tool sandbox.
+    Think privately if useful, but the visible answer must include exactly one action line.
+    Valid action prefixes are TOOL:, ASK_USER:, and FINAL:.
+    TOOL actions must use valid JSON arguments.
+    Do not use markdown.
+  temperature: 0.0
+  max_tokens: 256
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  n_tasks: 3
+  path: data/tool_sandbox/fixture/scenarios.jsonl
+
+output:
+  dir: results/preserve_thinking_tool_sandbox_qwen36_27b

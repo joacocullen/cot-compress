@@ -1,0 +1,36 @@
+# Nightly mini run: MTR-Bench with local MLX model and rule-based compression.
+experiment: mtr_nightly_rule
+seeds: [0]
+conditions: [full_cot, structured, summary, caveman, answer_only, discard]
+compression_source: rule
+max_turns: 6
+
+tasks:
+  family: mtr_bench
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3-30B-A3B-Instruct-2507-4bit-DWQ
+  system_prompt: |
+    You are playing an interactive benchmark game.
+    Output exactly one action line and nothing else.
+    Copy the required format from the task prompt.
+    Valid prefixes include My Query:, My Answer:, My Choice:, My Guess:, My Move:, and My Operation:.
+    Do not explain, do not use markdown, and do not write hidden thoughts.
+  temperature: 0.0
+  max_tokens: 128
+  disable_thinking: true
+
+data:
+  n_tasks: 10
+  path: data/mtr_bench/upstream_local
+  split: test
+  categories: information_query
+  game_types: all
+
+metrics:
+  future_utility_k: [1, 2]
+  report_ci: true
+
+analysis:
+  in_regime_levels: [interactive]

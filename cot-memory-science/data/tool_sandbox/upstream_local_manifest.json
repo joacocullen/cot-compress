@@ -1,0 +1,9 @@
+{
+  "name": "apple/ToolSandbox",
+  "url": "https://github.com/apple/ToolSandbox.git",
+  "local_path": "data/tool_sandbox/upstream_local",
+  "commit": "165848b9a78cead7ca7fe7c89c688b58e6501219",
+  "commit_date": "2025-11-06 23:37:39 -0800",
+  "license_file": "LICENSE",
+  "license_note": "Apple personal, non-exclusive software license. The upstream checkout is intentionally ignored and should be recreated with scripts/setup_tool_sandbox_official.py."
+}

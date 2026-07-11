@@ -1,0 +1,43 @@
+# Piloto obligatorio del protocolo v2. No usar para conclusiones del paper.
+experiment: pilot_v2
+seeds: [0, 1]
+
+conditions:
+  - full_cot
+  - structured
+  - summary
+  - caveman
+  - answer_only
+  - discard
+
+compression_source: self
+
+tasks:
+  family: sharded_reasoning
+  dependency_levels: [low, medium, high]
+  manipulation_check: report
+  manipulation_n_problems: 10
+
+model:
+  name: deepseek-ai/DeepSeek-R1-Distill-Qwen-7B
+  backend: vllm
+  temperature: 0.6
+  max_tokens: 4096
+
+metrics:
+  future_utility_k: [1, 2]
+  report_ci: true
+  pareto: true
+
+data:
+  n_problems: 20
+  gsm8k_split: test
+  gsm8k_path: /share/data3/jcullen/benchmarks/gsm8k
+  hf_cache: /share/data3/jcullen/hf_cache/datasets
+
+serving:
+  base_url: http://localhost:8000/v1
+  max_model_len: 8192
+
+analysis:
+  in_regime_levels: [high, medium]

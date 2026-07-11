@@ -1,0 +1,33 @@
+# Sweep de estrategias (las 6 condiciones) para Qwen 3.6 sobre vLLM en el cluster
+# PINKY, nodo c4 (2x A100-40GB, TP=2, VRAM-only). Lo lanza:
+#   slurm/local/run_sweep_qwen36_c4.sbatch  (gitignored; ver docs/setup-pinky-cluster.md)
+#
+# El modelo NO se fija acá: `model.name` se toma de la env var MODEL que setea el
+# sbatch, para tener una sola fuente de verdad. En pinky el artefacto activo es
+# Qwen3.6-27B-FP8 (FP8, ya cacheado en changazo; requiere el contenedor vLLM 0.20.0)
+# y MODEL es el PATH al snapshot. Para correr local, exportar MODEL y OPENAI_BASE_URL
+# apuntando a tu vLLM. Ver docs/setup-pinky-cluster.md.
+experiment: primary_qwen36_c4
+seeds: [0, 1, 2, 3, 4]
+conditions: [full_cot, structured, summary, caveman, answer_only, discard]
+compression_source: self
+
+tasks:
+  family: paper_math
+
+model:
+  backend: vllm
+  # name: (se toma de env MODEL; no hardcodear el id MLX, no carga en vLLM)
+  temperature: 0.6
+  max_tokens: 4096
+
+data:
+  n_problems: 60
+  path: data/lost_in_conversation/math_gsm8k_shards.jsonl
+
+metrics:
+  future_utility_k: [1, 2]
+  report_ci: true
+
+analysis:
+  in_regime_levels: [paper_shards]

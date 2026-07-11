@@ -1,5 +1,19 @@
 import type { ChatDoneEvent, ChatMessage, Strategy, StreamEvent } from '../types'
 
+class ChatStreamError extends Error {}
+
+async function responseError(response: Response): Promise<string> {
+  const raw = await response.text().catch(() => '')
+  try {
+    const payload = JSON.parse(raw) as { detail?: string | { message?: string } }
+    if (typeof payload.detail === 'string') return payload.detail
+    if (payload.detail?.message) return payload.detail.message
+  } catch {
+    // El backend puede devolver texto plano; se usa abajo sin perderlo.
+  }
+  return raw
+}
+
 /**
  * POSTea el historial (con thinking + compresiones ya cacheadas) a /api/chat
  * bajo la estrategia activa, y va llamando `onEvent` a medida que llegan
@@ -29,7 +43,7 @@ export async function streamChat(
   })
 
   if (!response.ok || !response.body) {
-    const detail = await response.text().catch(() => '')
+    const detail = await responseError(response)
     throw new Error(`El chat falló (${response.status}). ${detail}`.trim())
   }
 
@@ -40,21 +54,30 @@ export async function streamChat(
 
   function emit(line: string) {
     const event = JSON.parse(line) as StreamEvent
+    if (event.type === 'error') {
+      void reader.cancel()
+      throw new ChatStreamError(event.message || 'El modelo local interrumpió la generación.')
+    }
     if (event.type === 'done') doneEvent = event
     onEvent(event)
   }
 
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (line.trim()) emit(line)
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        if (line.trim()) emit(line)
+      }
     }
+    if (buffer.trim()) emit(buffer)
+  } catch (error) {
+    if (error instanceof ChatStreamError) throw error
+    throw new Error('Se interrumpió la conexión con el modelo local. Revisá Entorno y volvé a intentar.')
   }
-  if (buffer.trim()) emit(buffer)
 
   if (!doneEvent) throw new Error('El chat terminó sin enviar el evento final.')
   return doneEvent

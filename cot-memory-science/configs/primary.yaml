@@ -1,0 +1,58 @@
+# Corte PRIMARIO preregistrado del paper (v1).
+# Acotado a propósito para tener potencia estadística en vez de un barrido sin foco.
+
+experiment: primary
+seed_base: 0
+seeds: [0, 1, 2, 3, 4]          # varios rollouts por celda -> intervalos de confianza
+
+# Eje de compresión: las 5 condiciones + baseline de control.
+conditions:
+  - full_cot
+  - structured
+  - summary
+  - caveman
+  - answer_only
+  - discard                     # baseline: sin reinyección
+
+compression_source: self        # primario: autocompresión. external/rule = exploratorio (v2)
+
+# Una sola familia de tareas con dependencia graduada (sharding).
+tasks:
+  family: sharded_reasoning     # problemas matemático/simbólicos shardeados
+  dependency_levels: [low, medium, high]
+  manipulation_check: report    # reportar la caída; nunca seleccionar por outcome en el run principal
+  manipulation_n_problems: 20   # piloto de dependencia; no duplica el barrido completo
+
+model:
+  name: deepseek-ai/DeepSeek-R1-Distill-Qwen-7B   # pesos abiertos: CoT crudo visible
+  backend: vllm
+  temperature: 0.6
+  max_tokens: 4096
+
+metrics:
+  future_utility_k: [1, 2]      # desempeño en turno N+k
+  report_ci: true
+  pareto: true
+
+# Datos: backbone STEM shardeado (GSM8K). JSONL local (solo stdlib, offline).
+data:
+  n_problems: 60
+  gsm8k_split: test
+  gsm8k_path: /share/data3/jcullen/benchmarks/gsm8k   # test.jsonl / train.jsonl
+  hf_cache: /share/data3/jcullen/hf_cache/datasets
+
+# Servidor vLLM local (se levanta dentro del job; ver slurm/).
+serving:
+  base_url: http://localhost:8000/v1
+  max_model_len: 8192
+
+# Análisis: el corte "en régimen" (alta dependencia del razonamiento) para la U.
+analysis:
+  in_regime_levels: [high, medium]
+
+# ---- Exploratorio (NO primario; ver run_exploratory.py + configs/exploratory.yaml) ----
+exploratory:
+  compression_sources: [external, rule]   # separa "menos texto" de "texto reescrito"
+  mechanism_test: true                     # inyección de errores controlados (v2)
+  extra_models: [deepseek-ai/DeepSeek-R1-Distill-Qwen-14B]
+  benchmarks: [mtr_bench, structflow]      # reemplaza tau_bench (offline-friendly)

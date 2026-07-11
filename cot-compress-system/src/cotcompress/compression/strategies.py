@@ -21,13 +21,12 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, List, Optional
+from typing import List, Optional
 
 from .base import (
     CompressionResult,
     CompressionSource,
     CompressionStrategy,
-    TurnReasoning,
     register,
 )
 from .prompts import (

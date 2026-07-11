@@ -1,0 +1,8 @@
+{
+  "name": "local_tool_sandbox_inspired_fixture",
+  "source": "local",
+  "description": "Small deterministic ToolSandbox-inspired fixture for Preserve Thinking pilots. Not the official Apple ToolSandbox benchmark.",
+  "path": "fixture/scenarios.jsonl",
+  "n_scenarios": 3,
+  "license": "repo-local educational fixture"
+}

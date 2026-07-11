@@ -6,10 +6,14 @@ import threading
 import time
 import types
 
-from cotcompress.serving.base import ChunkType
+import httpx
+import pytest
+
+from cotcompress.serving.base import BackendStreamError, ChunkType
 from cotcompress.serving.fake_backend import FakeBackend
 from cotcompress.serving.mlx_backend import MLXBackend
 from cotcompress.serving.ollama_backend import OllamaBackend
+from cotcompress.serving.llamacpp_backend import LLAMA_GENERATION_LOCK, LlamaCppBackend
 from cotcompress.serving.output_guard import InternalMemoryRedactor
 from cotcompress.serving.think_parser import ThinkParser
 
@@ -283,6 +287,155 @@ def test_ollama_backend_no_expone_memoria_interna_generada(monkeypatch):
         _collect(OllamaBackend(model="qwen3.5:4b").stream_chat([{"role": "user", "content": "hola"}]))
     )
     assert _joined(chunks, ChunkType.CONTENT) == "Respuesta"
+
+
+# --- llama.cpp ---------------------------------------------------------------
+
+
+def test_llamacpp_stream_usa_alias_cache_y_captura_timings(monkeypatch):
+    captured = {}
+    lines = [
+        'data: {"choices":[{"delta":{"content":"<think>raz"}}]}',
+        'data: {"choices":[{"delta":{"content":"ono</think>resp"}}]}',
+        'data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12},"timings":{"cache_n":4,"prompt_n":6}}',
+        "data: [DONE]",
+    ]
+
+    class CapturingClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def stream(self, method, url, json=None):
+            captured["url"] = url
+            captured["payload"] = json
+            return _FakeStreamCtx(lines)
+
+    monkeypatch.setattr(
+        "cotcompress.serving.llamacpp_backend.httpx.AsyncClient",
+        lambda **kwargs: CapturingClient(),
+    )
+    backend = LlamaCppBackend(host="http://127.0.0.1:8080", model="fixed-alias")
+    chunks = asyncio.run(_collect(backend.stream_chat([{"role": "user", "content": "hola"}])))
+    assert _joined(chunks, ChunkType.THINKING) == "razono"
+    assert _joined(chunks, ChunkType.CONTENT) == "resp"
+    assert captured["payload"]["model"] == "fixed-alias"
+    assert captured["payload"]["cache_prompt"] is True
+    assert captured["payload"]["chat_template_kwargs"]["preserve_thinking"] is True
+    assert backend.last_usage["total_tokens"] == 12
+    assert backend.last_timings == {"cache_n": 4, "prompt_n": 6}
+
+
+def test_llamacpp_stream_acepta_reasoning_content_nativo_deepseek(monkeypatch):
+    lines = [
+        'data: {"choices":[{"delta":{"reasoning_content":"Elegí AZUL"}}]}',
+        'data: {"choices":[{"delta":{"content":"LISTO"}}]}',
+        "data: [DONE]",
+    ]
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def stream(self, method, url, json=None):
+            return _FakeStreamCtx(lines)
+
+    monkeypatch.setattr(
+        "cotcompress.serving.llamacpp_backend.httpx.AsyncClient",
+        lambda **kwargs: Client(),
+    )
+    chunks = asyncio.run(
+        _collect(
+            LlamaCppBackend(model="profile-27b").stream_chat(
+                [{"role": "user", "content": "pensá un color"}]
+            )
+        )
+    )
+    assert _joined(chunks, ChunkType.THINKING) == "Elegí AZUL"
+    assert _joined(chunks, ChunkType.CONTENT) == "LISTO"
+
+
+def test_llamacpp_singleton_relee_alias_despues_de_cambiar_runtime(monkeypatch):
+    aliases = []
+
+    class CapturingClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def stream(self, method, url, json=None):
+            aliases.append(json["model"])
+            return _FakeStreamCtx(["data: [DONE]"])
+
+    monkeypatch.setattr(
+        "cotcompress.serving.llamacpp_backend.httpx.AsyncClient",
+        lambda **kwargs: CapturingClient(),
+    )
+    backend = LlamaCppBackend(host="http://127.0.0.1:8080")
+    monkeypatch.setenv("COTCOMPRESS_LLAMA_MODEL", "profile-35b")
+    asyncio.run(_collect(backend.stream_chat([{"role": "user", "content": "uno"}])))
+    monkeypatch.setenv("COTCOMPRESS_LLAMA_MODEL", "profile-27b")
+    asyncio.run(_collect(backend.stream_chat([{"role": "user", "content": "dos"}])))
+    assert aliases == ["profile-35b", "profile-27b"]
+
+
+def test_llamacpp_cancel_mientras_espera_lock_no_lo_filtra():
+    assert LLAMA_GENERATION_LOCK.acquire(blocking=False)
+
+    async def run():
+        backend = LlamaCppBackend()
+        task = asyncio.create_task(_collect(backend.stream_chat([{"role": "user", "content": "x"}])))
+        await asyncio.sleep(0.06)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+    try:
+        asyncio.run(run())
+    finally:
+        LLAMA_GENERATION_LOCK.release()
+    assert LLAMA_GENERATION_LOCK.acquire(blocking=False)
+    LLAMA_GENERATION_LOCK.release()
+
+
+def test_llamacpp_sanitiza_error_de_red_y_siempre_libera_lock(monkeypatch):
+    class BrokenStream:
+        async def __aenter__(self):
+            raise httpx.ReadError("socket roto")
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class BrokenClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def stream(self, method, url, json=None):
+            return BrokenStream()
+
+    monkeypatch.setattr(
+        "cotcompress.serving.llamacpp_backend.httpx.AsyncClient",
+        lambda **kwargs: BrokenClient(),
+    )
+    backend = LlamaCppBackend()
+
+    with pytest.raises(BackendStreamError, match="modelo local dejó de responder"):
+        asyncio.run(_collect(backend.stream_chat([{"role": "user", "content": "hola"}])))
+
+    assert LLAMA_GENERATION_LOCK.acquire(blocking=False)
+    LLAMA_GENERATION_LOCK.release()
 
 
 # --- MLXBackend ---------------------------------------------------------------

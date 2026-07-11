@@ -1,0 +1,28 @@
+# Smoke local del workflow MTR-Bench con datos/handlers oficiales descargados.
+# No carga modelo real.
+experiment: mtr_smoke_local
+seeds: [0]
+conditions: [full_cot, answer_only, discard]
+compression_source: rule
+max_turns: 3
+
+tasks:
+  family: mtr_bench
+
+model:
+  backend: fake
+  temperature: 0.0
+  max_tokens: 128
+
+data:
+  n_tasks: 4
+  path: data/mtr_bench/upstream_local
+  split: test
+  categories: information_query
+  game_types: all
+
+metrics:
+  future_utility_k: [1]
+
+analysis:
+  in_regime_levels: [interactive]

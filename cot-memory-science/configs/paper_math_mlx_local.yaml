@@ -1,0 +1,25 @@
+# Corrida mini local MLX para paper_math. Carga el modelo solo al ejecutar sin --dry-run.
+experiment: paper_math_mlx_local
+seeds: [0]
+conditions: [full_cot, structured, summary, caveman, answer_only, discard]
+compression_source: self
+
+tasks:
+  family: paper_math
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.5-27B-Claude-4.6-Opus-Distilled-MLX-4bit
+  temperature: 0.0
+  max_tokens: 384
+
+data:
+  n_problems: 3
+  path: data/lost_in_conversation/math_gsm8k_shards.jsonl
+
+metrics:
+  future_utility_k: [1, 2]
+  report_ci: true
+
+analysis:
+  in_regime_levels: [paper_shards]

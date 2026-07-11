@@ -1,0 +1,10 @@
+{
+  "name": "sierra-research/tau2-bench",
+  "url": "https://github.com/sierra-research/tau2-bench.git",
+  "local_path": "data/tau2_bench/upstream_local",
+  "commit": "d8e915f7f46b56af9b14d5d0544ccc9fd5d71009",
+  "commit_date": "2026-06-29 14:30:27 -0700",
+  "license_file": "LICENSE",
+  "license_note": "Upstream checkout is ignored and recreated with scripts/setup_tau2_bench.py.",
+  "python_note": "tau2-bench currently declares Python >=3.12,<3.14."
+}

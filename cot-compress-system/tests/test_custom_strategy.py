@@ -15,7 +15,6 @@ from cotcompress.compression.custom_strategy import (
     _make_loopback_llm_call,
     _morse_encode,
     build_reasoning_bound_prompt,
-    morse_encode,
     run_custom_strategy,
     sample_words,
 )

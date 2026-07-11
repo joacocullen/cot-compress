@@ -26,14 +26,19 @@ turno recién comprimido, antes de arrancar el turno nuevo), luego
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import re
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 from typing import AsyncIterator, Callable, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import FileResponse
+from starlette.staticfiles import StaticFiles
 
 from ..assembler.assembler import assemble_chat_messages
 from ..compression import CompressionResult, CompressionSource, get_strategy
@@ -42,14 +47,51 @@ from ..compression.custom_strategy import (
     build_reasoning_bound_prompt,
     run_custom_strategy,
 )
-from ..serving import ChunkType, get_backend
+from ..serving import BackendStreamError, ChunkType, get_backend
+from ..serving.llamacpp_backend import LlamaCppBackend
 from ..serving.output_guard import InternalMemoryRedactor
+from ..research.api import internal_router as research_internal_router
+from ..research.api import router as research_router
+from ..research.service import get_research_service, shutdown_research_service
 
-app = FastAPI(title="CoT-Compress Chat")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        shutdown_research_service()
+
+
+app = FastAPI(title="CoT-Compress Chat", lifespan=_lifespan)
+app.include_router(research_router)
+app.include_router(research_internal_router)
 
 # Únicas 3 de las 6 estrategias que pueden usar un LLM para comprimir (ver
 # compression/strategies.py); el resto ignora `llm_call` de todos modos.
 _LLM_STRATEGIES = {"structured", "summary", "caveman"}
+_MODEL_RESERVING_RUN_STATES = {
+    "queued",
+    "preflight",
+    "running",
+    "pause_requested",
+    "finalizing",
+    "cancelling",
+}
+
+
+class SPAStaticFiles(StaticFiles):
+    """Sirve index.html en rutas de React Router, pero no tapa assets faltantes."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            response = await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404 or Path(path).suffix:
+                raise
+            return FileResponse(Path(self.directory) / "index.html")
+        if response.status_code == 404 and not Path(path).suffix:
+            return FileResponse(Path(self.directory) / "index.html")
+        return response
 
 
 class CompressionIn(BaseModel):
@@ -322,6 +364,52 @@ async def compress(request: CompressRequest) -> Dict:
 @app.post("/api/chat")
 async def chat(request: ChatRequest) -> StreamingResponse:
     backend = get_backend()
+    if isinstance(backend, LlamaCppBackend):
+        service = get_research_service()
+        active_run = next(
+            (
+                run
+                for run in service.list_runs()
+                if run["state"] in _MODEL_RESERVING_RUN_STATES
+            ),
+            None,
+        )
+        if active_run:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "model_reserved",
+                    "message": (
+                        f"El modelo está reservado por la corrida {active_run['id']}. "
+                        "Esperá a que termine o quede en pausa."
+                    ),
+                    "run_id": active_run["id"],
+                },
+            )
+        if not service.runtime.status().get("healthy"):
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "model_runtime_unavailable",
+                    "message": (
+                        "llama-server no está disponible. Iniciá el runtime desde Entorno "
+                        "antes de enviar."
+                    ),
+                },
+                headers={"Retry-After": "2"},
+            )
+    if not await _backend_is_ready(backend):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "model_runtime_unavailable",
+                "message": (
+                    "llama-server no está disponible. Iniciá el runtime desde Entorno "
+                    "antes de enviar."
+                ),
+            },
+            headers={"Retry-After": "2"},
+        )
     strategy = request.strategy
     prior_messages = request.messages[:-1]
     history_messages = [m for m in prior_messages if m.role == "assistant"]
@@ -366,19 +454,30 @@ async def chat(request: ChatRequest) -> StreamingResponse:
         content_parts: List[str] = []
         thinking_guard = InternalMemoryRedactor()
         content_guard = InternalMemoryRedactor()
-        async for chunk in backend.stream_chat(model_messages):
-            if chunk.type == ChunkType.THINKING:
-                safe_delta = thinking_guard.feed(chunk.delta)
-            else:
-                safe_delta = content_guard.feed(chunk.delta)
-            if not safe_delta:
-                continue
-            if chunk.type == ChunkType.THINKING:
-                thinking_parts.append(safe_delta)
-            else:
-                content_parts.append(safe_delta)
-            line = {"type": chunk.type.value, "delta": safe_delta}
+        try:
+            async for chunk in backend.stream_chat(model_messages):
+                if chunk.type == ChunkType.THINKING:
+                    safe_delta = thinking_guard.feed(chunk.delta)
+                else:
+                    safe_delta = content_guard.feed(chunk.delta)
+                if not safe_delta:
+                    continue
+                if chunk.type == ChunkType.THINKING:
+                    thinking_parts.append(safe_delta)
+                else:
+                    content_parts.append(safe_delta)
+                line = {"type": chunk.type.value, "delta": safe_delta}
+                yield (json.dumps(line) + "\n").encode()
+        except BackendStreamError as exc:
+            line = {
+                "type": "error",
+                "code": exc.code,
+                "message": str(exc),
+                "retryable": exc.retryable,
+                "partial": bool(thinking_parts or content_parts),
+            }
             yield (json.dumps(line) + "\n").encode()
+            return
 
         for chunk_type, guard, parts in (
             (ChunkType.THINKING, thinking_guard, thinking_parts),
@@ -398,3 +497,23 @@ async def chat(request: ChatRequest) -> StreamingResponse:
         yield (json.dumps(done) + "\n").encode()
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
+async def _backend_is_ready(backend) -> bool:
+    health = getattr(backend, "health", None)
+    if not callable(health):
+        return True
+    try:
+        result = health()
+        if inspect.isawaitable(result):
+            result = await result
+        return bool(result)
+    except Exception:
+        return False
+
+
+# En desarrollo Vite sirve la SPA. En un build empaquetado, FastAPI la sirve y
+# conserva deep-links como /runs/<id>/results al refrescar el navegador.
+_FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+if (_FRONTEND_DIST / "index.html").is_file():
+    app.mount("/", SPAStaticFiles(directory=_FRONTEND_DIST, html=True), name="frontend")

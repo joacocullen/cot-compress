@@ -1,0 +1,13 @@
+{
+  "name": "lost_in_conversation_math_gsm8k_shards",
+  "source_url": "https://raw.githubusercontent.com/microsoft/lost_in_conversation/main/data/sharded_instructions_600.json",
+  "source_repo": "https://github.com/microsoft/lost_in_conversation",
+  "source_commit": "c865793fe34a929d316119b0451d01bd9183bcfd",
+  "source_license": "MIT",
+  "retrieved_date": "2026-06-21",
+  "filter": {
+    "task": "math"
+  },
+  "records": 103,
+  "output": "cot-memory-science/data/lost_in_conversation/math_gsm8k_shards.jsonl"
+}

@@ -1,0 +1,31 @@
+# Piloto binario Preserve Thinking (visible_history vs preserve_thinking) para
+# Qwen 3.6 sobre vLLM en el cluster PINKY, nodo c4. Lo lanza:
+#   slurm/local/run_preserve_thinking_qwen36_c4.sbatch  (gitignored; ver docs/setup-pinky-cluster.md)
+#
+# Difiere del config MLX (preserve_thinking_paper_math_mlx_local.yaml) en backend:
+# acá es vllm y el modelo sale de env MODEL (en pinky: PATH al Qwen3.6-27B-FP8 ya
+# cacheado en changazo; requiere el contenedor vLLM 0.20.0). El modo thinking viaja como
+# chat_template_kwargs y el cliente vLLM ahora lo reenvia al server (ver
+# serving/client.py). REQUIERE que el chat template de Qwen 3.6 honre estos kwargs;
+# validar con --limit chico antes de una corrida grande (ver docs/setup-pinky-cluster.md).
+experiment: preserve_thinking_paper_math_qwen36_27b_c4
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+
+tasks:
+  family: paper_math
+
+model:
+  backend: vllm
+  # name: (se toma de env MODEL)
+  temperature: 0.0
+  max_tokens: 512
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  n_problems: 20
+  path: data/lost_in_conversation/math_gsm8k_shards.jsonl
+
+output:
+  dir: results/preserve_thinking_paper_math_qwen36_27b_c4

@@ -27,6 +27,21 @@ class StreamChunk:
     delta: str
 
 
+class BackendStreamError(RuntimeError):
+    """Falla recuperable del transporte del modelo después de abrir el stream HTTP."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "model_stream_interrupted",
+        retryable: bool = True,
+    ):
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
+
+
 class ChatBackend(ABC):
     """Un backend de serving local. Implementar `stream_chat`.
 
@@ -41,3 +56,7 @@ class ChatBackend(ABC):
     @abstractmethod
     def stream_chat(self, messages: List[Dict], *, think: bool = True) -> AsyncIterator[StreamChunk]:
         raise NotImplementedError
+
+    async def health(self) -> bool:
+        """Backends in-process se consideran listos; los remotos pueden sobrescribirlo."""
+        return True

@@ -1,0 +1,32 @@
+# Pilot local MLX para Qwen3.6 Preserve Thinking sobre Apple ToolSandbox oficial.
+# El checkout upstream vive en data/tool_sandbox/upstream_local y esta ignorado por git.
+experiment: preserve_thinking_tool_sandbox_official_qwen36_27b
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+max_turns: 30
+
+tasks:
+  family: tool_sandbox_official
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  system_prompt: |
+    You are running Apple's ToolSandbox benchmark.
+    Think privately if useful. Keep visible answers in the exact ToolSandbox adapter format.
+    Use one TOOL, ASK_USER, or FINAL line. Do not use markdown.
+  temperature: 0.0
+  max_tokens: 384
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  n_tasks: 1
+  path: data/tool_sandbox/upstream_local
+  scenario_names:
+    - send_message_with_contact_content_cellular_off
+  test_mode: false
+  exclude_external_api: true
+
+output:
+  dir: results/preserve_thinking_tool_sandbox_official_qwen36_27b

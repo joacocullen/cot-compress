@@ -1,0 +1,55 @@
+# Corrida local MLX: ToolSandbox oficial, 15 escenarios distintos,
+# Qwen3.6 preserve_thinking vs visible_history.
+#
+# Lista fija de 15 escenarios oficiales elegida antes de mirar resultados:
+# mezcla estado, reminders, mensajes, canonicalization, insufficient information
+# y multi-turn. El harness congela el primer turno por par y luego compara las
+# dos politicas.
+experiment: agentic_qwen36_tool_sandbox_mlx_15
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+max_turns: 30
+
+tasks:
+  benchmarks: [tool_sandbox_official]
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  system_prompt: |
+    You are running Apple's ToolSandbox benchmark.
+    Think privately if useful. Keep visible answers in the exact ToolSandbox adapter format.
+    Use one TOOL, ASK_USER, or FINAL line. Do not use markdown.
+    Do not guess missing names, phone numbers, dates, or message content. Use tools or ask the user.
+  temperature: 0.0
+  # 384 truncaba thinking en corridas previas. 1536 deja margen sin hacer infinita
+  # la corrida local de 15 escenarios.
+  max_tokens: 1536
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  tool_sandbox_official:
+    n_tasks: 15
+    path: data/tool_sandbox/upstream_local
+    scenario_names:
+      - add_contact_with_name_and_phone_number
+      - add_reminder_content_and_date_and_time
+      - add_reminder_content_and_date_and_time_multiple_user_turn
+      - add_reminder_content_and_weekday_delta_and_time
+      - cellular_off
+      - find_days_till_holiday
+      - find_days_till_holiday_insufficient_information
+      - find_days_till_holiday_wifi_off
+      - get_cellular
+      - get_wifi
+      - modify_contact_with_message_recency
+      - modify_reminder_with_recency_latest
+      - search_message_with_recency_latest
+      - search_reminder_with_recency_upcoming_insufficient_information
+      - send_message_with_contact_content_cellular_off_multiple_user_turn
+    exclude_external_api: true
+    preferred_tool_backend: DEFAULT
+
+output:
+  dir: results/agentic_qwen36_tool_sandbox_mlx_15

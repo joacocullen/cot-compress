@@ -1,0 +1,10 @@
+{
+  "name": "laude-institute/terminal-bench",
+  "url": "https://github.com/laude-institute/terminal-bench.git",
+  "local_path": "data/terminal_bench/upstream_local",
+  "commit": "1a6ffa9674b571da0ed040c470cb40c4d85f9b9b",
+  "commit_date": "2026-01-21 21:27:00 -0800",
+  "license_file": "LICENSE",
+  "license_note": "Upstream checkout is ignored and recreated with scripts/setup_terminal_bench.py.",
+  "runtime_note": "Official CLI runs require Terminal-Bench dependencies and Docker."
+}

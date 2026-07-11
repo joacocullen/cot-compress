@@ -11,6 +11,11 @@ node_modules
 dist
 dist-ssr
 *.local
+test-results/
+playwright-report/
+blob-report/
+**/__screenshots__/
+.vitest-attachments/
 
 # Editor directories and files
 .vscode/*

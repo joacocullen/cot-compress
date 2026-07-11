@@ -1,0 +1,32 @@
+experiment: agentic_qwen36_terminal_bench
+seeds: [0]
+conditions: [visible_history, preserve_thinking]
+max_turns: 8
+
+tasks:
+  benchmarks: [terminal_bench]
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  system_prompt: |
+    You are solving Terminal-Bench tasks in a shell environment.
+    Think privately if useful. Prefer short, verifiable actions.
+  temperature: 0.0
+  max_tokens: 1024
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  terminal_bench:
+    n_tasks: 1
+    path: data/terminal_bench/upstream_local
+    dataset_path: original-tasks
+    task_ids:
+      - hello-world
+    agent: terminus
+    run_cli: false
+    timeout_seconds: 1800
+
+output:
+  dir: results/agentic_qwen36_terminal_bench

@@ -1,0 +1,36 @@
+# Debug local MLX para entender el protocolo MTR con Qwen3.6 Preserve Thinking.
+# Usa el mismo subset que el piloto, pero con mayor presupuesto de generacion.
+experiment: preserve_thinking_mtr_qwen36_debug
+seeds: [0]
+conditions: [visible_history]
+max_turns: 3
+
+tasks:
+  family: mtr_bench
+
+model:
+  backend: mlx
+  path: /Users/matiasgomez/.cache/huggingface/hub/models--mlx-community--Qwen3.6-27B-OptiQ-4bit/snapshots/0a67eb84cfd496e3e186a96094da6bd56e08faea
+  system_prompt: |
+    You are playing an interactive benchmark game.
+    The hidden thinking block is already open.
+    Think briefly: at most 5 short lines, no task restatement, no exhaustive enumeration.
+    Then immediately write </think>, a blank line, and exactly one visible action line.
+    Copy the required action format from the task prompt.
+    Valid prefixes include My Query:, My Answer:, My Choice:, My Guess:, My Move:, and My Operation:.
+    Replace placeholders with concrete integers or task values; never output variables, formulas, or explanatory prose after the prefix.
+    Do not use markdown.
+  temperature: 0.0
+  max_tokens: 2048
+  chat_template_kwargs:
+    enable_thinking: true
+
+data:
+  n_tasks: 10
+  path: data/mtr_bench/upstream_local
+  split: test
+  categories: information_query
+  game_types: all
+
+output:
+  dir: results/debug_mtr_qwen36

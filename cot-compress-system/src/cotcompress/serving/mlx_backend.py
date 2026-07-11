@@ -14,7 +14,7 @@ import queue
 import threading
 from typing import AsyncIterator, Dict, List, Optional
 
-from .base import ChatBackend, ChunkType, StreamChunk
+from .base import ChatBackend, StreamChunk
 from .config import get_mlx_model
 from .message_history import inject_reasoning_into_content
 from .output_guard import InternalMemoryRedactor

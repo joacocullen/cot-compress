@@ -1,0 +1,32 @@
+[project]
+name = "cotmem"
+version = "0.0.1"
+description = "Harness experimental: compresión de CoT entre turnos (paper NLP)."
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2",
+    "matplotlib>=3.8",
+    "scipy>=1.11",
+    "pyyaml>=6",
+    # Núcleo compartido (estrategias c(·) + extracción). Instalar editable:
+    #   pip install -e ../cot-compress-system
+    # "cotcompress",
+]
+
+[project.optional-dependencies]
+serving = ["vllm", "litellm>=1.40"]   # correr modelos de pesos abiertos (en el contenedor)
+data = ["datasets>=2", "huggingface-hub>=0.20"]   # cargar/cachear GSM8K, MATH, benchmarks
+dev = ["pytest>=8", "ruff>=0.12"]
+# El cliente del servidor usa solo stdlib (urllib) -> no requiere `openai` en el contenedor.
+# Núcleo compartido: pip install -e ../cot-compress-system
+
+[project.scripts]
+cotmem-pro-worker = "cotmem.pro.worker:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

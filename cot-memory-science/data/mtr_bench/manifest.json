@@ -1,0 +1,15 @@
+{
+  "name": "mtr_bench_fixture",
+  "source_repo": "https://github.com/LittleCirc1e/mtr_bench",
+  "source_commit": "e9c06087b7fede99e9847eb11b1d78847ad500b0",
+  "source_license": null,
+  "retrieved_date": "2026-06-21",
+  "download_script": "scripts/setup/download_mtr_bench.py",
+  "local_upstream_path": "data/mtr_bench/upstream_local",
+  "note": "The upstream repository did not declare a license when inspected. This repo versions only a hand-authored schema-compatible fixture and a downloader; the official dataset/handlers stay local and ignored by git.",
+  "fixture_file": "data/mtr_bench/fixture/mtr_fixture.jsonl",
+  "fixture_titles": [
+    "BitQuery",
+    "FindHidden"
+  ]
+}

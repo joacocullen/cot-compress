@@ -23,6 +23,7 @@ from __future__ import annotations
 import ast
 import builtins as _builtins_module
 import hashlib
+import inspect
 import json
 import math
 import multiprocessing
@@ -38,6 +39,10 @@ from ..serving.config import get_self_base_url
 _SCRIPT_TIMEOUT_SECONDS = float(os.getenv("COTCOMPRESS_CUSTOM_TIMEOUT", "60"))
 _LLM_REQUEST_TIMEOUT_SECONDS = float(os.getenv("COTCOMPRESS_CUSTOM_LLM_TIMEOUT", "180"))
 _LLM_PROCESS_GRACE_SECONDS = 5
+_CUSTOM_VALIDATION_TIMEOUT_SECONDS = 2.0
+_CUSTOM_VALIDATION_FIXTURE = (
+    "El usuario eligió AZUL y pidió conservar ese dato para el turno siguiente."
+)
 
 _MORSE_CODE = {
     "A": ".-", "B": "-...", "C": "-.-.", "D": "-..", "E": ".",
@@ -320,6 +325,84 @@ def _run_in_subprocess(code: str, cot: str, base_url: str, result_writer) -> Non
         result_writer.send(("error", f"{type(exc).__name__}: {exc}"))
     finally:
         result_writer.close()
+
+
+def _validate_in_subprocess(code: str, fixture: str, result_writer) -> None:
+    """Compile and execute a custom strategy without touching the real model."""
+
+    try:
+        def llm_call(instruction: str) -> str:
+            if not isinstance(instruction, str) or not instruction.strip():
+                raise TypeError("llm_call requiere una instrucción string no vacía")
+            return f"fixture transformado: {fixture}"
+
+        namespace: Dict = {
+            "__builtins__": _safe_builtins(),
+            "morse_encode": morse_encode,
+            "sample_words": sample_words,
+            "llm_call": llm_call,
+        }
+        exec(compile(code, "<custom_strategy_validation>", "exec"), namespace)
+        compress_fn = namespace.get("compress")
+        if not callable(compress_fn):
+            raise ValueError("El código debe definir def compress(reasoning: str) -> str.")
+        parameters = list(inspect.signature(compress_fn).parameters.values())
+        if len(parameters) != 1 or parameters[0].kind not in {
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        }:
+            raise TypeError("compress debe recibir exactamente un argumento: reasoning")
+        text = compress_fn(fixture)
+        if not isinstance(text, str):
+            raise TypeError(f"compress debe devolver str; devolvió {type(text).__name__}")
+        result_writer.send(("ok", None))
+    except Exception as exc:
+        result_writer.send(("error", f"{type(exc).__name__}: {exc}"))
+    finally:
+        result_writer.close()
+
+
+def validate_custom_strategy_fixture(
+    code: str,
+    *,
+    fixture: str = _CUSTOM_VALIDATION_FIXTURE,
+    timeout: float = _CUSTOM_VALIDATION_TIMEOUT_SECONDS,
+) -> Optional[str]:
+    """Return ``None`` when a custom strategy passes its launch fixture.
+
+    Validation runs in a disposable spawned process with a deterministic
+    ``llm_call`` stub. It catches syntax/signature/type errors and infinite
+    loops without consuming the global model lease or leaking final answers.
+    """
+
+    ctx = multiprocessing.get_context("spawn")
+    result_reader, result_writer = ctx.Pipe(duplex=False)
+    process = ctx.Process(
+        target=_validate_in_subprocess,
+        args=(code, fixture, result_writer),
+    )
+    process.start()
+    result_writer.close()
+    status = payload = None
+    try:
+        if result_reader.poll(max(0.1, float(timeout))):
+            status, payload = result_reader.recv()
+    except EOFError:
+        pass
+    finally:
+        result_reader.close()
+    if status is None:
+        process.terminate()
+        process.join(timeout=1)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=1)
+        return f"timeout de validación ({timeout:g}s)"
+    process.join(timeout=1)
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=1)
+    return None if status == "ok" else str(payload)
 
 
 def run_custom_strategy(
