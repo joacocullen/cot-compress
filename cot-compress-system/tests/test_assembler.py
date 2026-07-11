@@ -66,15 +66,15 @@ def test_chat_messages_preserva_roles_prompts_y_memoria_del_assistant():
         "user",
     ]
     assert messages[1]["content"] == "Pensá un color y no lo digas"
-    assert messages[2] == {
-        "role": "assistant",
-        "content": "Ya pensé uno",
-        "reasoning_content": "Elegí azul",
-    }
+    assert messages[2]["role"] == "assistant"
+    assert "<assistant_internal_memory" in messages[2]["content"]
+    assert "Elegí azul" in messages[2]["content"]
+    assert messages[2]["content"].endswith("Ya pensé uno")
+    assert "reasoning_content" not in messages[2]
     assert messages[3]["content"] == "¿Cuál era?"
-    assert "no fue\nescrita por el usuario" in messages[0]["content"]
-    assert "nunca muestres, cites, reproduzcas ni menciones" in messages[0]["content"]
-    assert "responde naturalmente" in messages[0]["content"]
+    assert "producida por el asistente" in messages[0]["content"]
+    assert "no imites JSON, Morse" in messages[0]["content"]
+    assert "respuesta visible" in messages[0]["content"]
 
 
 def test_chat_messages_custom_codificado_sigue_siendo_memoria_assistant():
@@ -89,7 +89,9 @@ def test_chat_messages_custom_codificado_sigue_siendo_memoria_assistant():
         strategy="custom",
     )
 
-    assert messages[2]["reasoning_content"] == morse
+    assert morse in messages[2]["content"]
+    assert "assistant_internal_memory" in messages[0]["content"]
+    assert "reasoning_content" not in messages[2]
     assert all(morse not in message["content"] for message in messages if message["role"] == "user")
 
 
@@ -107,8 +109,11 @@ def test_chat_messages_alinea_cada_compresion_con_su_assistant():
     )
 
     assistants = [message for message in messages if message["role"] == "assistant"]
-    assert assistants[0]["reasoning_content"] == "r1"
-    assert assistants[1]["reasoning_content"] == "r2"
+    assert "r1" in assistants[0]["content"]
+    assert assistants[0]["content"].endswith("a1")
+    assert "r2" in assistants[1]["content"]
+    assert assistants[1]["content"].endswith("a2")
+    assert all("reasoning_content" not in message for message in assistants)
 
 
 def test_chat_messages_answer_only_no_duplica_respuesta_como_reasoning():
@@ -122,11 +127,13 @@ def test_chat_messages_answer_only_no_duplica_respuesta_como_reasoning():
         strategy="answer_only",
     )
 
-    assert messages == [
+    assert messages[1:] == [
         {"role": "user", "content": "pregunta"},
         {"role": "assistant", "content": "42"},
         {"role": "user", "content": "seguí"},
     ]
+    assert messages[0]["role"] == "system"
+    assert "assistant_internal_memory" not in messages[0]["content"]
 
 
 def test_chat_messages_discard_conserva_historial_visible_sin_reasoning():
@@ -140,8 +147,26 @@ def test_chat_messages_discard_conserva_historial_visible_sin_reasoning():
         strategy="discard",
     )
 
-    assert messages == [
+    assert messages[1:] == [
         {"role": "user", "content": "secreto"},
         {"role": "assistant", "content": "respuesta"},
         {"role": "user", "content": "turno actual"},
     ]
+    assert messages[0]["role"] == "system"
+    assert "assistant_internal_memory" not in messages[0]["content"]
+
+
+def test_chat_messages_primer_turno_exige_respuesta_visible_directa():
+    messages = assemble_chat_messages(
+        [],
+        [],
+        "Pensá en un color y no me lo digas",
+        strategy="caveman",
+    )
+
+    assert [message["role"] for message in messages] == ["system", "user"]
+    assert "nunca expongas ni describas tu razonamiento interno" in messages[0][
+        "content"
+    ]
+    assert "solicitud explícita más\nreciente" in messages[0]["content"]
+    assert "revelá el dato recordado" in messages[0]["content"]

@@ -174,7 +174,16 @@ async def _collect_llm_response(
     estrategias custom, ya corriendo en un handler async).
     """
     parts: List[str] = []
-    stream = backend.stream_chat([{"role": "user", "content": prompt}], think=False)
+    stream_kwargs = {"think": False}
+    if isinstance(backend, LlamaCppBackend):
+        # La compresión es una transformación de datos, no una respuesta
+        # creativa. Cero temperatura evita que el mismo CoT a veces conserve
+        # "azul" y otras lo reemplace por "un color arbitrario".
+        stream_kwargs["temperature"] = 0.0
+    stream = backend.stream_chat(
+        [{"role": "user", "content": prompt}],
+        **stream_kwargs,
+    )
     try:
         async for chunk in stream:
             if chunk.type == ChunkType.CONTENT:

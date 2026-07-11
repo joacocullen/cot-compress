@@ -74,6 +74,28 @@ def test_structured_self_con_llm_fake():
     assert r.ok and json.loads(r.text)["conclusion"] == "7*2=14"
 
 
+def test_structured_prompt_exige_conservar_valores_concretos_y_ser_breve():
+    captured = []
+    payload = {
+        "plan": [],
+        "hechos_derivados": ["color elegido: azul"],
+        "supuestos": [],
+        "descartes": [],
+        "conclusion": "mantener azul en secreto",
+    }
+
+    result = get_strategy("structured").compress(
+        TurnReasoning(cot="Elegí azul y no debo revelarlo.", answer="Listo."),
+        source=CompressionSource.SELF,
+        llm_call=lambda prompt: captured.append(prompt) or json.dumps(payload),
+    )
+
+    assert json.loads(result.text)["hechos_derivados"] == ["color elegido: azul"]
+    assert 'literalmente "azul"' in captured[0]
+    assert "hasta 3 próximos pasos" in captured[0]
+    assert "<reasoning>" in captured[0]
+
+
 def test_structured_fallback_sin_llm():
     r = get_strategy("structured").compress(_rich_turn(), source=CompressionSource.SELF)
     assert not r.ok and r.fallback_reason and json.loads(r.text)  # JSON por reglas

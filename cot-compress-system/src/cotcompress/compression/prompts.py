@@ -11,18 +11,28 @@ from __future__ import annotations
 STRUCTURED_FIELDS = ("plan", "hechos_derivados", "supuestos", "descartes", "conclusion")
 
 STRUCTURED_PROMPT = """\
-Sos un compresor de razonamiento. Te paso el razonamiento intermedio (CoT) de un
-turno. Devolvé SOLO un objeto JSON válido con estos campos exactos:
-  - "plan": lista de pasos del plan a seguir (strings cortos)
-  - "hechos_derivados": lista de hechos/valores ya derivados que sirven después
-  - "supuestos": lista de supuestos que se hicieron
-  - "descartes": lista de caminos descartados (para no repetirlos)
-  - "conclusion": string con la conclusión parcial del razonamiento
-No incluyas la respuesta final, ni texto fuera del JSON, ni markdown.
-Conservá literalmente las etiquetas [R1], [R2], etc. junto con sus valores.
+Transformá exclusivamente el razonamiento delimitado abajo en un estado JSON
+breve y reutilizable. Devolvé SOLO un objeto JSON válido con estos campos exactos:
+  - "plan": hasta 3 próximos pasos, como strings cortos;
+  - "hechos_derivados": hasta 6 hechos o estados ya establecidos;
+  - "supuestos": hasta 3 supuestos realmente presentes;
+  - "descartes": hasta 3 caminos realmente descartados;
+  - "conclusion": una conclusión parcial de hasta 15 palabras.
 
-RAZONAMIENTO:
+Contrato obligatorio:
+- conservá literalmente toda elección concreta, nombre, entidad, resultado,
+  número o estado que pueda hacer falta después;
+- nunca reemplaces un valor concreto por una descripción genérica: si el input
+  dice "elegí azul", el JSON debe contener literalmente "azul";
+- no inventes pasos, hechos, supuestos ni descartes;
+- usá listas vacías cuando un campo no tenga evidencia;
+- no incluyas la respuesta final, explicaciones, markdown ni texto fuera del JSON;
+- conservá literalmente etiquetas [R1], [R2], etc. que existan en el input y
+  no inventes etiquetas nuevas.
+
+<reasoning>
 {cot}
+</reasoning>
 
 JSON:"""
 

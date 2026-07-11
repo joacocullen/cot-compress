@@ -154,6 +154,27 @@ def test_internal_llm_call_liga_reasoning_y_descarta_thinking_del_compresor(monk
     assert "meta razonamiento" not in response.json()["text"]
 
 
+def test_compresor_llamacpp_usa_temperatura_cero():
+    captured = {}
+
+    class CapturingLlamaBackend(server_module.LlamaCppBackend):
+        async def stream_chat(self, messages, *, think=True, temperature=None):
+            captured.update(
+                messages=messages,
+                think=think,
+                temperature=temperature,
+            )
+            yield StreamChunk(type=ChunkType.CONTENT, delta="resultado")
+
+    result = server_module.asyncio.run(
+        server_module._collect_llm_response(CapturingLlamaBackend(), "comprimí")
+    )
+
+    assert result == "resultado"
+    assert captured["think"] is False
+    assert captured["temperature"] == 0.0
+
+
 def test_internal_llm_call_extrae_solo_bloque_transformado_y_corta_el_stream(monkeypatch):
     stopped = False
 
@@ -427,8 +448,11 @@ def test_chat_reinyecta_historial_con_roles_reales_y_reasoning_del_assistant(mon
         "user",
     ]
     assert messages[1]["content"] == "Pensá un color y no me lo digas"
-    assert messages[2]["content"] == "Ya pensé en uno"
-    assert messages[2]["reasoning_content"] == ".- --.. ..- .-.."
+    assert messages[2]["content"].endswith("Ya pensé en uno")
+    assert "reasoning_content" not in messages[2]
+    assert ".- --.. ..- .-.." in messages[2]["content"]
+    assert "assistant_internal_memory" in messages[2]["content"]
+    assert "no imites JSON, Morse" in messages[0]["content"]
     assert messages[3]["content"] == "¿Cuál era?"
 
 
@@ -457,11 +481,13 @@ def test_chat_discard_preserva_historial_visible_sin_reasoning(monkeypatch):
     with client.stream("POST", "/api/chat", json=body) as response:
         list(response.iter_lines())
 
-    assert captured["messages"] == [
+    assert captured["messages"][1:] == [
         {"role": "user", "content": "turno secreto"},
         {"role": "assistant", "content": "respuesta previa"},
         {"role": "user", "content": "turno actual"},
     ]
+    assert captured["messages"][0]["role"] == "system"
+    assert "PRIVATE_MEMORY_RECORDS" not in captured["messages"][0]["content"]
 
 
 def test_chat_aplica_guard_final_a_memoria_filtrada_por_un_backend(monkeypatch):

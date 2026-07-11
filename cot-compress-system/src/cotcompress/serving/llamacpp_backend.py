@@ -56,13 +56,17 @@ class LlamaCppBackend(ChatBackend):
         self.last_timings: dict[str, Any] = {}
 
     async def stream_chat(
-        self, messages: List[Dict], *, think: bool = True
+        self,
+        messages: List[Dict],
+        *,
+        think: bool = True,
+        temperature: Optional[float] = None,
     ) -> AsyncIterator[StreamChunk]:
         payload: dict[str, Any] = {
             "model": self.model or get_llamacpp_model(),
             "messages": messages,
             "stream": True,
-            "temperature": self.temperature,
+            "temperature": self.temperature if temperature is None else temperature,
             "max_tokens": self.max_tokens,
             "cache_prompt": True,
             "chat_template_kwargs": {
