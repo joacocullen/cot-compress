@@ -89,6 +89,24 @@ def test_caveman_rule_es_telegrafico():
     assert r.text and "que" not in r.text.split()  # stopwords removidas
 
 
+def test_caveman_llm_prompt_prohibe_meta_narracion_y_etiquetas_inventadas():
+    captured = []
+
+    def llm_call(prompt):
+        captured.append(prompt)
+        return "elegir azul\nno revelar"
+
+    result = get_strategy("caveman").compress(
+        TurnReasoning(cot="Elegiré azul y no debo revelarlo.", answer="Listo."),
+        source=CompressionSource.SELF,
+        llm_call=llm_call,
+    )
+    assert result.text == "elegir azul\nno revelar"
+    assert 'no uses frases como "pensamiento interno"' in captured[0].lower()
+    assert "no generes etiquetas" in captured[0].lower()
+    assert "<reasoning>" in captured[0]
+
+
 def test_llm_compressions_enforce_word_budgets():
     verbose = lambda _prompt: " ".join(f"w{i}" for i in range(300))  # noqa: E731
     summary = get_strategy("summary").compress(

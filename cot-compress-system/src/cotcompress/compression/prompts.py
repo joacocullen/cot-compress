@@ -39,12 +39,28 @@ RAZONAMIENTO:
 RESUMEN:"""
 
 CAVEMAN_PROMPT = """\
-Reescribí el siguiente razonamiento en estilo "chain-of-draft": telegráfico, pocas
-palabras por paso, sin gramática completa, conservando solo lo esencial para
-seguir razonando (valores, operaciones, decisiones). Una idea por línea. No
-incluyas la respuesta final. Conservá literalmente [R1], [R2], etc. y sus valores.
+Transformá exclusivamente el razonamiento delimitado abajo en notas telegráficas
+muy breves. Conservá solamente hechos, valores, operaciones y decisiones que
+sirvan en turnos futuros. Usá una idea por línea, idealmente de 2 a 8 palabras,
+sin oraciones completas.
 
-RAZONAMIENTO:
+Contrato obligatorio de salida:
+- devolvé únicamente las notas transformadas;
+- no expliques la tarea ni describas tu proceso;
+- no agregues encabezados, preámbulos, comentarios ni una respuesta final;
+- no uses frases como "pensamiento interno", "borrador" o "generando respuesta";
+- no inventes información ni etiquetas;
+- si aparece literalmente una etiqueta [R1], [R2], etc. en el input, conservala;
+  de lo contrario no generes etiquetas con ese formato.
+
+Ejemplo:
+Input: Debo sumar 4 + 3. El resultado es 7 y debo conservarlo para responder.
+Output:
+sumar 4 + 3
+resultado 7
+
+<reasoning>
 {cot}
+</reasoning>
 
-BORRADOR:"""
+Output:"""
